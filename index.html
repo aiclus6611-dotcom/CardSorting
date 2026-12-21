@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>分組卡片分類互動平台｜多組獨立畫布協作 v1.0</title>
+    <title>分組卡片分類互動平台｜多組獨立畫布協作 v1.1</title>
     <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
     <script>window.Vue || document.write('<scr' + 'ipt src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"><\/scr' + 'ipt>');</script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -552,20 +552,23 @@
         }
         .compare-pane-viewport:active { cursor: grabbing; }
 
-        /* 統一規格右下角極淡 28px 霧面迷你齒輪 ＋ 24px 鎖定淡鎖頭 */
-        .mini-gear-btn {
-            position: fixed; bottom: 14px; right: 14px; z-index: 2200;
+        /* 統一規格右下角極淡 28px 霧面迷你圓點（齒輪 + 回總覽）＋ 24px 鎖定淡鎖頭 */
+        .mini-gear-btn, .mini-gallery-btn {
+            position: fixed; bottom: 14px; z-index: 2200;
             width: 28px; height: 28px; border-radius: 50%;
             background: rgba(15, 23, 42, 0.28); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
             border: 1px solid rgba(255, 255, 255, 0.45); color: rgba(255, 255, 255, 0.92);
             font-size: 13px; line-height: 1; display: flex; align-items: center; justify-content: center;
             cursor: pointer; opacity: 0.24; transition: opacity 0.22s, background 0.22s, transform 0.2s; padding: 0;
         }
-        .mini-gear-btn:hover, .mini-gear-btn:focus-visible {
+        .mini-gear-btn { right: 14px; }
+        .mini-gallery-btn { right: 48px; }
+        .mini-gear-btn:hover, .mini-gear-btn:focus-visible,
+        .mini-gallery-btn:hover, .mini-gallery-btn:focus-visible {
             opacity: 0.94; background: rgba(15, 23, 42, 0.86); transform: scale(1.1); outline: none;
         }
         .mini-lock-btn {
-            position: fixed; bottom: 14px; right: 48px; z-index: 2200;
+            position: fixed; bottom: 16px; right: 84px; z-index: 2200;
             width: 24px; height: 24px; border-radius: 50%;
             background: rgba(220, 38, 38, 0.16); border: 1px solid rgba(220, 38, 38, 0.28);
             color: rgba(185, 28, 28, 0.72); font-size: 11px; line-height: 1;
@@ -707,7 +710,7 @@
             <div class="admin-brand">
                 <span style="font-size: 2.2rem;">🃏</span>
                 <h1>分組卡片分類互動平台</h1>
-                <span class="version-pill">v1.0</span>
+                <span class="version-pill">v1.1</span>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button type="button" class="btn btn-outline" @click="logoutAdmin">🚪 安全登出</button>
@@ -720,11 +723,16 @@
                 <option v-for="n in 12" :key="'gc-' + n" :value="n">{{ n }} 組</option>
             </select>
             <select v-model="newRoomTemplate" aria-label="預設畫布樣式">
+                <option value="image">🖼️ 自訂上傳底圖</option>
                 <option value="quadrant">2×2 四象限範本</option>
                 <option value="columns">三欄分類範本</option>
                 <option value="spectrum">光譜量尺範本</option>
                 <option value="blank">空白點格白板</option>
             </select>
+            <label v-if="newRoomTemplate === 'image'" class="btn btn-soft" style="padding: 11px 15px;">
+                📤 {{ newRoomBgObj ? '已選底圖（點此更換）' : '選擇畫布圖檔' }}
+                <input type="file" accept="image/*" style="display:none;" @change="onNewRoomBgUpload">
+            </label>
             <button type="button" class="btn btn-success" style="padding: 12px 22px;" @click="createRoom">＋ 建立新活動</button>
         </div>
 
@@ -770,6 +778,7 @@
                         {{ settings.isLocked ? '🔓 開放排列' : '🔒 鎖定全部' }}
                     </button>
                     <button type="button" class="btn btn-primary btn-sm" @click="openSettingsModal('basic')">⚙️ 活動與卡片設定</button>
+                    <button type="button" class="btn btn-outline btn-sm" @click="openSettingsModal('canvas')">🖼️ 更換底圖</button>
                     <button type="button" class="btn btn-outline btn-sm" :disabled="settings.groupCount < 2" @click="enterCompareMode(1, Math.min(2, settings.groupCount))">⚖️ 雙組對照</button>
                     <button type="button" class="btn btn-outline btn-sm" @click="exportAllCsv">📊 匯出 CSV</button>
                     <button type="button" class="btn btn-outline btn-sm" @click="exportAllGroupsPng">🖼️ 匯出全組 PNG</button>
@@ -918,15 +927,18 @@
                 </div>
             </div>
 
-            <!-- 鎖定時極小淡色鎖頭提醒 + 右下角 28px 霧面迷你齒輪 -->
+            <!-- 鎖定時極小淡色鎖頭提醒 + 右下角極淡回總覽鈕 + 28px 霧面迷你齒輪 -->
             <button v-if="!showFocusDock && settings.isLocked" type="button" class="mini-lock-btn"
                     @click="showFocusDock = true" title="目前已鎖定學員排列（點擊開啟控制台解鎖）">🔒</button>
+            <button v-if="!showFocusDock" type="button" class="mini-gallery-btn"
+                    @click="backToGallery" title="返回全部組別總覽牆（快捷鍵 Esc 或 G）" aria-label="返回總覽牆">⊞</button>
             <button v-if="!showFocusDock" type="button" class="mini-gear-btn"
                     @click="showFocusDock = true" title="開啟講師控制台（快捷鍵 S）" aria-label="開啟講師控制台">⚙</button>
 
             <!-- 底部展開控制台 -->
             <div v-if="showFocusDock" class="bottom-dock" @pointerdown.stop>
                 <div class="dock-group">
+                    <button type="button" class="btn btn-primary btn-sm" @click="backToGallery" title="快捷鍵 Esc 或 G">← 返回總覽牆</button>
                     <strong style="font-size:0.96rem; color:#e0f2fe;">{{ getGroupLabel(focusGroupNo) }}</strong>
                     <span style="font-size:0.84rem; color:#94a3b8;">({{ getGroupProgress(focusGroupNo).placed }}/{{ getGroupProgress(focusGroupNo).total }} 張)</span>
                     <button type="button" class="btn btn-dark btn-sm" @click="stepFocusGroup(-1)">◀ 上一組</button>
@@ -945,8 +957,7 @@
                     <button type="button" class="btn btn-dark btn-sm" @click="openQrModalForRoom(roomId, settings.title || roomName, focusGroupNo)">📱 QR</button>
                     <button type="button" class="btn btn-dark btn-sm" :disabled="settings.groupCount < 2" @click="enterCompareMode(focusGroupNo, focusGroupNo === 1 ? 2 : 1)">⚖️ 雙組對照</button>
                     <button type="button" class="btn btn-dark btn-sm" @click="exportGroupPng(focusGroupNo)">🖼️ PNG</button>
-                    <button type="button" class="btn btn-primary btn-sm" @click="openSettingsModal('basic')">⚙️ 設定</button>
-                    <button type="button" class="btn btn-dark btn-sm" @click="backToGallery">⊞ 總覽牆</button>
+                    <button type="button" class="btn btn-dark btn-sm" @click="openSettingsModal('basic')">⚙️ 設定</button>
                     <button type="button" class="btn btn-dark btn-sm" @click="showFocusDock = false">▼ 收合</button>
                 </div>
             </div>
@@ -1029,11 +1040,14 @@
 
             <button v-if="!showCompareDock && settings.isLocked" type="button" class="mini-lock-btn"
                     @click="showCompareDock = true" title="目前已鎖定學員排列">🔒</button>
+            <button v-if="!showCompareDock" type="button" class="mini-gallery-btn"
+                    @click="backToGallery" title="返回全部組別總覽牆（快捷鍵 Esc 或 G）" aria-label="返回總覽牆">⊞</button>
             <button v-if="!showCompareDock" type="button" class="mini-gear-btn"
                     @click="showCompareDock = true" title="開啟對照控制台（快捷鍵 S）" aria-label="開啟對照控制台">⚙</button>
 
             <div v-if="showCompareDock" class="bottom-dock" @pointerdown.stop>
                 <div class="dock-group">
+                    <button type="button" class="btn btn-primary btn-sm" @click="backToGallery" title="快捷鍵 Esc 或 G">← 返回總覽牆</button>
                     <span style="font-size:0.86rem; color:#94a3b8;">左側：</span>
                     <select class="dock-select" v-model.number="compareLeftGroup" @change="fitCompareBoth">
                         <option v-for="n in groupNumberList" :key="'cl-' + n" :value="n">{{ getGroupLabel(n) }}</option>
@@ -1051,7 +1065,6 @@
                         <option v-for="c in defaultCardsList" :key="'hl-' + c.id" :value="c.id">{{ c.title }}</option>
                     </select>
                     <button type="button" class="btn btn-dark btn-sm" @click="fitCompareBoth">🔍 雙側歸位</button>
-                    <button type="button" class="btn btn-dark btn-sm" @click="backToGallery">⊞ 總覽牆</button>
                     <button type="button" class="btn btn-dark btn-sm" @click="showCompareDock = false">▼ 收合</button>
                 </div>
             </div>
@@ -1086,7 +1099,7 @@
                 <div class="student-top-actions">
                     <button v-if="studentUndoStack.length > 0 && !settings.isLocked" type="button" class="btn btn-outline btn-sm" @click="undoStudentMove">↩️ 復原</button>
                     <button v-if="settings.allowStudentAddCard && !settings.isLocked" type="button" class="btn btn-soft btn-sm" @click="openStudentAddCardModal">＋ 補卡</button>
-                    <button type="button" class="btn btn-outline btn-sm" @click="leaveStudentGroup">↩️ 換組</button>
+                    <button v-if="settings.allowStudentSwitchGroup" type="button" class="btn btn-outline btn-sm" @click="leaveStudentGroup">↩️ 重新選組</button>
                 </div>
             </header>
 
@@ -1270,6 +1283,9 @@
                         </label>
                         <label style="display:flex; align-items:center; gap:7px; margin:0; cursor:pointer;">
                             <input type="checkbox" v-model="draftSettings.canvasShadow"> 顯示畫布邊緣陰影
+                        </label>
+                        <label style="display:flex; align-items:center; gap:7px; margin:0; cursor:pointer;" title="預設關閉以防學員偷看或誤動別組卡片；僅於有人點錯組時暫時開啟救急">
+                            <input type="checkbox" v-model="draftSettings.allowStudentSwitchGroup"> 暫時允許學員重新選組（救急用，平時建議關閉）
                         </label>
                     </div>
                     <div class="form-row">
@@ -3091,6 +3107,7 @@ module.exports = QRCode;
                 canvasShadow: true,
                 cardScale: 1.0,
                 allowStudentAddCard: false,
+                allowStudentSwitchGroup: false,
                 isLocked: false,
                 groupCanvasModes: {},
                 templateConfig: DEFAULT_TEMPLATE_CONFIG()
@@ -3158,6 +3175,7 @@ module.exports = QRCode;
                     newRoomName: '',
                     newRoomGroupCount: 6,
                     newRoomTemplate: 'quadrant',
+                    newRoomBgObj: null,
 
                     // 活動核心雲端資料
                     settings: DEFAULT_SETTINGS(),
@@ -3412,6 +3430,16 @@ module.exports = QRCode;
                     if (isImeComposing(e)) return;
                     this.createRoom();
                 },
+                async onNewRoomBgUpload(e) {
+                    const file = e.target.files && e.target.files[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    try {
+                        const res = await compressImageFile(file, 1920, 0.82);
+                        this.newRoomBgObj = { dataUrl: res.dataUrl, width: res.width, height: res.height, updatedAt: Date.now() };
+                        this.showToast(`✅ 已選取自訂底圖（${res.width}×${res.height}）`);
+                    } catch (err) { this.showToast('❌ ' + err.message); }
+                },
                 async createRoom() {
                     const name = this.newRoomName.trim();
                     if (!name) { this.showToast('⚠️ 請輸入活動名稱'); return; }
@@ -3425,8 +3453,12 @@ module.exports = QRCode;
                         updates[`cardsort_roomsList/${rid}`] = { name, createdAt: firebase.database.ServerValue.TIMESTAMP };
                         updates[`cardsort_rooms/${rid}/settings`] = initSettings;
                         updates[`cardsort_rooms/${rid}/deck/defaultCards`] = starterMap;
+                        if (this.newRoomTemplate === 'image' && this.newRoomBgObj && this.newRoomBgObj.dataUrl) {
+                            updates[`cardsort_rooms/${rid}/assets/defaultBg`] = this.newRoomBgObj;
+                        }
                         await db.ref().update(updates);
                         this.newRoomName = '';
+                        this.newRoomBgObj = null;
                         this.showToast('✅ 已建立新卡片分類活動（含 6 張示範小卡）');
                     } catch (e) {
                         this.showToast('❌ 建立失敗：' + e.message);
@@ -3595,8 +3627,17 @@ module.exports = QRCode;
                         const firstLoad = this.isLoading;
                         this.settings = this.normalizeSettings(snap.val());
                         this.isLoading = false;
-                        if (firstLoad && autoGroupNo >= 1 && autoGroupNo <= this.settings.groupCount) {
-                            this.tryJoinGroup(autoGroupNo);
+                        if (firstLoad) {
+                            const locked = Number(safeStorageGet(this.lockedGroupStorageKey(), '0') || 0);
+                            const validLocked = locked >= 1 && locked <= this.settings.groupCount ? locked : 0;
+                            if (validLocked && !this.settings.allowStudentSwitchGroup) {
+                                if (autoGroupNo && autoGroupNo !== validLocked) {
+                                    this.showToast(`🔒 本裝置已加入 ${this.getGroupLabel(validLocked)}，無法切換其他組別`);
+                                }
+                                this.tryJoinGroup(validLocked, true);
+                            } else if (autoGroupNo >= 1 && autoGroupNo <= this.settings.groupCount) {
+                                this.tryJoinGroup(autoGroupNo, true);
+                            }
                         }
                     });
                     this.trackListener(db.ref(`cardsort_rooms/${this.roomId}/assets/defaultBg`), 'value', snap => {
@@ -3655,16 +3696,38 @@ module.exports = QRCode;
                 groupPwSessionKey(gNo) {
                     return `cs_gpw_${this.roomId}_${gNo}`;
                 },
-                tryJoinGroup(gNo) {
-                    const expected = String((this.settings.groupPasswords && this.settings.groupPasswords[gNo]) || '').trim();
-                    if (expected) {
-                        const expectedHash = sha256Hex('gpw:' + expected);
-                        if (safeSessionGet(this.groupPwSessionKey(gNo)) !== expectedHash) {
-                            this.groupPwModal = { show: true, groupNo: gNo, input: '', error: '' };
-                            return;
-                        }
+                lockedGroupStorageKey() {
+                    return `cs_locked_group_${this.roomId}`;
+                },
+                tryJoinGroup(gNo, skipConfirm = false) {
+                    const locked = Number(safeStorageGet(this.lockedGroupStorageKey(), '0') || 0);
+                    if (locked >= 1 && locked <= this.settings.groupCount && locked !== gNo && !this.settings.allowStudentSwitchGroup) {
+                        this.showToast(`🔒 本裝置已鎖定於 ${this.getGroupLabel(locked)}，無法檢視他組`);
+                        gNo = locked;
+                        skipConfirm = true;
                     }
-                    this.enterStudentGroup(gNo);
+                    const proceed = () => {
+                        const expected = String((this.settings.groupPasswords && this.settings.groupPasswords[gNo]) || '').trim();
+                        if (expected) {
+                            const expectedHash = sha256Hex('gpw:' + expected);
+                            if (safeSessionGet(this.groupPwSessionKey(gNo)) !== expectedHash) {
+                                this.groupPwModal = { show: true, groupNo: gNo, input: '', error: '' };
+                                return;
+                            }
+                        }
+                        this.enterStudentGroup(gNo);
+                    };
+                    if (skipConfirm || locked === gNo || this.settings.allowStudentSwitchGroup) {
+                        proceed();
+                    } else {
+                        this.openConfirm(
+                            `加入 ${this.getGroupLabel(gNo)}`,
+                            `確定要進入「${this.getGroupLabel(gNo)}」嗎？\n進入後系統會鎖定本組畫布，避免誤入或動到其他組別的卡片。`,
+                            proceed,
+                            false,
+                            `確定進入 ${this.getGroupLabel(gNo)}`
+                        );
+                    }
                 },
                 onGroupPwEnter(e) {
                     if (isImeComposing(e)) return;
@@ -3685,6 +3748,7 @@ module.exports = QRCode;
                     this.studentGroupNo = gNo;
                     this.selectedTapCard = null;
                     this.studentUndoStack = [];
+                    safeStorageSet(this.lockedGroupStorageKey(), String(gNo));
                     this.bindStudentGroupListeners(gNo);
                     try {
                         const u = new URL(window.location.href);
@@ -3696,6 +3760,11 @@ module.exports = QRCode;
                     });
                 },
                 leaveStudentGroup() {
+                    if (!this.settings.allowStudentSwitchGroup) {
+                        this.showToast('🔒 目前已鎖定組別，無法切換他組');
+                        return;
+                    }
+                    safeStorageRemove(this.lockedGroupStorageKey());
                     this.unbindStudentGroupOnlyListeners();
                     this.studentGroupNo = 0;
                     this.selectedTapCard = null;
@@ -4764,12 +4833,18 @@ module.exports = QRCode;
                         if (this.showFocusDock) { this.showFocusDock = false; return; }
                         if (this.showCompareDock) { this.showCompareDock = false; return; }
                         if (this.selectedTapCard) { this.selectedTapCard = null; return; }
+                        if (this.viewMode === 'teacher' && (this.teacherSubMode === 'focus' || this.teacherSubMode === 'compare')) {
+                            this.backToGallery();
+                            return;
+                        }
                     }
                     if (this.viewMode !== 'teacher') return;
                     const k = e.key.toLowerCase();
                     if (k === 's') {
                         if (this.teacherSubMode === 'focus') this.showFocusDock = !this.showFocusDock;
                         else if (this.teacherSubMode === 'compare') this.showCompareDock = !this.showCompareDock;
+                    } else if (k === 'g') {
+                        if (this.teacherSubMode === 'focus' || this.teacherSubMode === 'compare') this.backToGallery();
                     } else if (k === 'q') {
                         if (this.qrModal.show) this.qrModal.show = false;
                         else this.openQrModalForRoom(this.roomId, this.settings.title || this.roomName, this.teacherSubMode === 'focus' ? this.focusGroupNo : 'all');
