@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>分組卡片分類互動平台｜多組獨立畫布協作 v1.1</title>
+    <title>分組卡片分類互動平台｜多組獨立畫布協作 v1.3</title>
     <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
     <script>window.Vue || document.write('<scr' + 'ipt src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"><\/scr' + 'ipt>');</script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -452,6 +452,20 @@
         .tray-empty {
             width: 100%; text-align: center; padding: 14px 8px; color: #059669; font-size: 0.9rem; font-weight: 600;
         }
+        /* 卡匣自動隱藏時，拖動卡片中於底邊浮現的極輕量收回感應條 */
+        .tray-reclaim-strip {
+            position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+            z-index: 60; padding: 9px 20px; border-radius: 999px;
+            background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px);
+            border: 1.5px dashed #94a3b8; color: #475569; font-size: 0.88rem; font-weight: 600;
+            box-shadow: 0 6px 20px rgba(15, 23, 42, 0.14);
+            transition: background 0.16s, border-color 0.16s, color 0.16s, transform 0.16s;
+            pointer-events: none; white-space: nowrap;
+        }
+        .tray-reclaim-strip.is-active {
+            background: #e0f2fe; border-color: #0284c7; color: #0369a1;
+            transform: translateX(-50%) scale(1.05);
+        }
 
         /* 浮動拖曳幽靈卡（從卡匣拖到畫布期間） */
         .drag-ghost {
@@ -710,7 +724,7 @@
             <div class="admin-brand">
                 <span style="font-size: 2.2rem;">🃏</span>
                 <h1>分組卡片分類互動平台</h1>
-                <span class="version-pill">v1.1</span>
+                <span class="version-pill">v1.3</span>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button type="button" class="btn btn-outline" @click="logoutAdmin">🚪 安全登出</button>
@@ -1099,7 +1113,6 @@
                 <div class="student-top-actions">
                     <button v-if="studentUndoStack.length > 0 && !settings.isLocked" type="button" class="btn btn-outline btn-sm" @click="undoStudentMove">↩️ 復原</button>
                     <button v-if="settings.allowStudentAddCard && !settings.isLocked" type="button" class="btn btn-soft btn-sm" @click="openStudentAddCardModal">＋ 補卡</button>
-                    <button v-if="settings.allowStudentSwitchGroup" type="button" class="btn btn-outline btn-sm" @click="leaveStudentGroup">↩️ 重新選組</button>
                 </div>
             </header>
 
@@ -1197,12 +1210,12 @@
                 </div>
             </div>
 
-            <!-- 底部可收合待排卡匣（Card Tray） -->
-            <div class="tray-dock" ref="studentTrayDock" :class="{ 'is-drop-target': isDraggingOverTray }">
+            <!-- 底部可收合待排卡匣（智慧自動隱藏：尚有未排卡片時才顯示，全部排完自動消失還回 100% 畫布） -->
+            <div v-if="getGroupTrayCards(studentGroupNo).length > 0" class="tray-dock" ref="studentTrayDock" :class="{ 'is-drop-target': isDraggingOverTray }">
                 <div class="tray-head">
                     <div class="tray-head-left">
                         <span>🃏 待排卡匣</span>
-                        <span class="progress-pill" :class="{ done: getGroupTrayCards(studentGroupNo).length === 0 && getGroupProgress(studentGroupNo).total > 0 }">
+                        <span class="progress-pill">
                             待排 {{ getGroupTrayCards(studentGroupNo).length }} 張｜已放 {{ getGroupProgress(studentGroupNo).placed }} / {{ getGroupProgress(studentGroupNo).total }}
                         </span>
                     </div>
@@ -1212,9 +1225,6 @@
                 </div>
 
                 <div v-if="!trayCollapsed" class="tray-scroll">
-                    <div v-if="getGroupTrayCards(studentGroupNo).length === 0" class="tray-empty">
-                        ✅ 本組全部卡片都已放上畫布囉！（把畫布上的卡片拖回這裡即可收回）
-                    </div>
                     <div v-for="card in getGroupTrayCards(studentGroupNo)" :key="'tr-' + card.id"
                          class="tray-card"
                          :class="['cc-' + (card.color || 'blue'), { 'is-selected': selectedTapCard && selectedTapCard.id === card.id }]"
@@ -1225,6 +1235,12 @@
                                 @pointerdown.stop @click.stop="openCardDetail(card, false)" title="檢視說明">i</button>
                     </div>
                 </div>
+            </div>
+
+            <!-- 當卡匣已智慧隱藏，拖動畫布卡片時僅於底邊浮現輕量收回感應條 -->
+            <div v-if="getGroupTrayCards(studentGroupNo).length === 0 && activeCardDrag && !settings.isLocked"
+                 class="tray-reclaim-strip" :class="{ 'is-active': isDraggingOverTray }">
+                📥 拖到螢幕最底邊可暫時收回待排區
             </div>
         </div>
     </div>
@@ -1283,9 +1299,6 @@
                         </label>
                         <label style="display:flex; align-items:center; gap:7px; margin:0; cursor:pointer;">
                             <input type="checkbox" v-model="draftSettings.canvasShadow"> 顯示畫布邊緣陰影
-                        </label>
-                        <label style="display:flex; align-items:center; gap:7px; margin:0; cursor:pointer;" title="預設關閉以防學員偷看或誤動別組卡片；僅於有人點錯組時暫時開啟救急">
-                            <input type="checkbox" v-model="draftSettings.allowStudentSwitchGroup"> 暫時允許學員重新選組（救急用，平時建議關閉）
                         </label>
                     </div>
                     <div class="form-row">
@@ -3107,7 +3120,6 @@ module.exports = QRCode;
                 canvasShadow: true,
                 cardScale: 1.0,
                 allowStudentAddCard: false,
-                allowStudentSwitchGroup: false,
                 isLocked: false,
                 groupCanvasModes: {},
                 templateConfig: DEFAULT_TEMPLATE_CONFIG()
@@ -3259,6 +3271,17 @@ module.exports = QRCode;
                     return Object.values(this.defaultCardsMap || {})
                         .filter(c => c && c.id && c.title)
                         .sort((a, b) => (a.order || 0) - (b.order || 0));
+                },
+                studentTrayHasCards() {
+                    if (this.viewMode !== 'student' || !this.studentGroupNo) return false;
+                    return this.getGroupTrayCards(this.studentGroupNo).length > 0;
+                }
+            },
+            watch: {
+                studentTrayHasCards() {
+                    if (this.viewMode === 'student' && this.studentGroupNo) {
+                        this.$nextTick(() => setTimeout(() => this.fitBoardViewport('student', this.studentGroupNo), 60));
+                    }
                 }
             },
             created() {
@@ -3627,17 +3650,8 @@ module.exports = QRCode;
                         const firstLoad = this.isLoading;
                         this.settings = this.normalizeSettings(snap.val());
                         this.isLoading = false;
-                        if (firstLoad) {
-                            const locked = Number(safeStorageGet(this.lockedGroupStorageKey(), '0') || 0);
-                            const validLocked = locked >= 1 && locked <= this.settings.groupCount ? locked : 0;
-                            if (validLocked && !this.settings.allowStudentSwitchGroup) {
-                                if (autoGroupNo && autoGroupNo !== validLocked) {
-                                    this.showToast(`🔒 本裝置已加入 ${this.getGroupLabel(validLocked)}，無法切換其他組別`);
-                                }
-                                this.tryJoinGroup(validLocked, true);
-                            } else if (autoGroupNo >= 1 && autoGroupNo <= this.settings.groupCount) {
-                                this.tryJoinGroup(autoGroupNo, true);
-                            }
+                        if (firstLoad && autoGroupNo >= 1 && autoGroupNo <= this.settings.groupCount) {
+                            this.tryJoinGroup(autoGroupNo);
                         }
                     });
                     this.trackListener(db.ref(`cardsort_rooms/${this.roomId}/assets/defaultBg`), 'value', snap => {
@@ -3696,38 +3710,16 @@ module.exports = QRCode;
                 groupPwSessionKey(gNo) {
                     return `cs_gpw_${this.roomId}_${gNo}`;
                 },
-                lockedGroupStorageKey() {
-                    return `cs_locked_group_${this.roomId}`;
-                },
-                tryJoinGroup(gNo, skipConfirm = false) {
-                    const locked = Number(safeStorageGet(this.lockedGroupStorageKey(), '0') || 0);
-                    if (locked >= 1 && locked <= this.settings.groupCount && locked !== gNo && !this.settings.allowStudentSwitchGroup) {
-                        this.showToast(`🔒 本裝置已鎖定於 ${this.getGroupLabel(locked)}，無法檢視他組`);
-                        gNo = locked;
-                        skipConfirm = true;
-                    }
-                    const proceed = () => {
-                        const expected = String((this.settings.groupPasswords && this.settings.groupPasswords[gNo]) || '').trim();
-                        if (expected) {
-                            const expectedHash = sha256Hex('gpw:' + expected);
-                            if (safeSessionGet(this.groupPwSessionKey(gNo)) !== expectedHash) {
-                                this.groupPwModal = { show: true, groupNo: gNo, input: '', error: '' };
-                                return;
-                            }
+                tryJoinGroup(gNo) {
+                    const expected = String((this.settings.groupPasswords && this.settings.groupPasswords[gNo]) || '').trim();
+                    if (expected) {
+                        const expectedHash = sha256Hex('gpw:' + expected);
+                        if (safeSessionGet(this.groupPwSessionKey(gNo)) !== expectedHash) {
+                            this.groupPwModal = { show: true, groupNo: gNo, input: '', error: '' };
+                            return;
                         }
-                        this.enterStudentGroup(gNo);
-                    };
-                    if (skipConfirm || locked === gNo || this.settings.allowStudentSwitchGroup) {
-                        proceed();
-                    } else {
-                        this.openConfirm(
-                            `加入 ${this.getGroupLabel(gNo)}`,
-                            `確定要進入「${this.getGroupLabel(gNo)}」嗎？\n進入後系統會鎖定本組畫布，避免誤入或動到其他組別的卡片。`,
-                            proceed,
-                            false,
-                            `確定進入 ${this.getGroupLabel(gNo)}`
-                        );
                     }
+                    this.enterStudentGroup(gNo);
                 },
                 onGroupPwEnter(e) {
                     if (isImeComposing(e)) return;
@@ -3748,7 +3740,6 @@ module.exports = QRCode;
                     this.studentGroupNo = gNo;
                     this.selectedTapCard = null;
                     this.studentUndoStack = [];
-                    safeStorageSet(this.lockedGroupStorageKey(), String(gNo));
                     this.bindStudentGroupListeners(gNo);
                     try {
                         const u = new URL(window.location.href);
@@ -3758,21 +3749,6 @@ module.exports = QRCode;
                     this.$nextTick(() => {
                         setTimeout(() => this.fitBoardViewport('student', gNo), 60);
                     });
-                },
-                leaveStudentGroup() {
-                    if (!this.settings.allowStudentSwitchGroup) {
-                        this.showToast('🔒 目前已鎖定組別，無法切換他組');
-                        return;
-                    }
-                    safeStorageRemove(this.lockedGroupStorageKey());
-                    this.unbindStudentGroupOnlyListeners();
-                    this.studentGroupNo = 0;
-                    this.selectedTapCard = null;
-                    try {
-                        const u = new URL(window.location.href);
-                        u.searchParams.delete('group');
-                        window.history.replaceState({}, '', u.toString());
-                    } catch (e) {}
                 },
 
                 // === 畫布與卡片讀取計算 ===
@@ -4098,9 +4074,12 @@ module.exports = QRCode;
                 },
                 isClientPointOverTray(clientX, clientY) {
                     const el = this.$refs.studentTrayDock;
-                    if (!el) return false;
-                    const r = el.getBoundingClientRect();
-                    return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+                    if (el) {
+                        const r = el.getBoundingClientRect();
+                        return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
+                    }
+                    // 卡匣智慧隱藏時：螢幕最底部 64px 作為收回待排感應區
+                    return clientY >= (window.innerHeight - 64);
                 },
                 nextZIndex() {
                     return Math.max(1, Math.floor((Date.now() - 1700000000000) / 100));
@@ -4567,9 +4546,22 @@ module.exports = QRCode;
                                 }
                             }
                             if (ov && ov.hasCustomDeck && ov.cardsText.trim()) {
+                                const prevGroupCards = Object.values((this.groupCustomDecks && this.groupCustomDecks[i]) || {});
+                                const usedIds = new Set();
                                 const parsed = this.parseBatchLinesToCards(ov.cardsText, 'blue');
                                 const map = {};
-                                parsed.forEach((c, idx) => { c.order = idx; map[c.id] = c; });
+                                parsed.forEach((c, idx) => {
+                                    // 優先沿用同標題既有卡片 ID，避免儲存設定後原有擺放位置遺失
+                                    const reuse = prevGroupCards.find(old => old && old.title === c.title && !usedIds.has(old.id));
+                                    if (reuse) {
+                                        c.id = reuse.id;
+                                        c.color = reuse.color || c.color;
+                                        c.imgDataUrl = reuse.imgDataUrl || '';
+                                    }
+                                    usedIds.add(c.id);
+                                    c.order = idx;
+                                    map[c.id] = c;
+                                });
                                 if (Object.keys(map).length) groupDecksToSave[i] = map;
                             }
                         }
